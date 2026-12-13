@@ -52,6 +52,12 @@ h2{margin:6px 0 4px;font-size:clamp(18px,3vw,26px);font-weight:800}
 .table div{background:#fff;border-radius:18px;padding:8px 20px;min-width:150px;border:4px solid #e9dfc2}
 .table .w{border-color:var(--mustard);background:#fff0bf}
 .table b{font-size:clamp(28px,6vw,48px);display:block;line-height:1}
+.boot{margin:6px auto 0;width:min(220px,50vw)}
+.boot svg{width:100%;height:auto;display:block;animation:bob 1.6s ease-in-out infinite;filter:drop-shadow(0 6px 0 rgba(0,0,0,.18))}
+.boot .shine{animation:shine 2.2s linear infinite}
+@keyframes bob{50%{transform:translateY(-6px) rotate(-2deg)}}
+@keyframes shine{0%{opacity:0;transform:translateX(-40px)}30%{opacity:.85}60%,100%{opacity:0;transform:translateX(60px)}}
+.plate{display:inline-block;white-space:nowrap;background:linear-gradient(#ffe27a,#e0a915);color:#5a3d00;font-weight:800;font-size:clamp(16px,3vw,22px);padding:2px 22px;border-radius:10px;border:3px solid #b8860b;margin-top:2px}
 .btns{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
 </style>
 </head>
@@ -81,6 +87,7 @@ h2{margin:6px 0 4px;font-size:clamp(18px,3vw,26px);font-weight:800}
   <div class="card">
     <h2 id="eTop">Koniec meczu!</h2>
     <div class="res" id="eWin">🏆</div>
+    <div class="boot" id="eBoot"></div>
     <div class="table" id="eTab"></div>
     <div class="sub" id="eRec"></div>
     <div class="btns">
@@ -325,24 +332,37 @@ function confetti(){
 function finish(){
   state='end';
   const a=players[0],b=players[1];
-  $('eTab').innerHTML='';
+  $('eTab').innerHTML='';$('eBoot').innerHTML='';
   if(mode===2){
     const win=a.goals>b.goals?0:1;
     $('eWin').textContent='🏆 '+players[win].name+' wygrywa!';
     [a,b].forEach((p,i)=>{const d=document.createElement('div');if(i===win)d.className='w';d.innerHTML='<div style="font-weight:800;font-size:18px">'+(i===win?'🏆 ':'')+esc(p.name)+'</div><b>'+p.goals+'</b>gole · ⭐ '+p.pts;$('eTab').appendChild(d);});
     $('eTop').textContent=(a.goals+':'+b.goals)+(a.res.length>SHOTS?' po dogrywce':'');
     $('eRec').textContent='Brawo dla obu graczy!';
+    showBoot(players[win].name);
     var top=Math.max(a.pts,b.pts);
   }else{
     const st=a.goals>=5?3:a.goals>=3?2:a.goals>=1?1:0;
     $('eWin').textContent=a.goals?'⭐'.repeat(st)+(st<3?'☆'.repeat(3-st):''):'Spróbuj jeszcze raz!';
     $('eTop').textContent='Koniec rundy!';
+    if(a.goals>=4)showBoot(a.name);
     const d=document.createElement('div');d.className='w';d.innerHTML='<div style="font-weight:800;font-size:18px">'+esc(a.name)+'</div><b>'+a.goals+'/'+SHOTS+'</b>gole · ⭐ '+a.pts;$('eTab').appendChild(d);
     var top=a.pts;
   }
   if(top>best){best=top;try{localStorage.setItem('rk_best',best);}catch(e){}$('eRec').textContent='🎉 Nowy rekord punktów: '+best+'!';}
   else if(best)$('eRec').textContent=$('eRec').textContent+' Rekord punktów: '+best+'.';
   $('end').classList.add('show');sfx.win();confetti();
+}
+const BOOT_SVG='<svg viewBox="0 0 130 100"><defs><linearGradient id="gb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0a0"/><stop offset=".5" stop-color="#ffc928"/><stop offset="1" stop-color="#d9930d"/></linearGradient><clipPath id="bc"><path id="bp" d="M34 8H66V48Q66 58 80 62L114 70Q124 73 124 82V90H20Q12 90 12 80V26Q12 8 34 8Z"/></clipPath></defs><path d="M34 8H66V48Q66 58 80 62L114 70Q124 73 124 82V90H20Q12 90 12 80V26Q12 8 34 8Z" fill="url(#gb)" stroke="#8a5a00" stroke-width="4" stroke-linejoin="round"/><path d="M12 76H124V90H20Q12 90 12 80Z" fill="#b8780a" opacity=".55"/><g stroke="#8a5a00" stroke-width="3" stroke-linecap="round"><path d="M70 30L52 38M72 42L54 50M78 54L60 60"/></g><g fill="#8a5a00"><rect x="24" y="92" width="8" height="7" rx="2"/><rect x="48" y="92" width="8" height="7" rx="2"/><rect x="72" y="92" width="8" height="7" rx="2"/><rect x="100" y="92" width="8" height="7" rx="2"/></g><g clip-path="url(#bc)"><rect class="shine" x="30" y="-10" width="16" height="120" fill="#fff" opacity="0" transform="rotate(18 38 50)"/></g><text x="38" y="50" text-anchor="middle" font-size="22" fill="#8a5a00">★</text></svg>';
+function awardBoot(name){
+  let t={};try{t=JSON.parse(localStorage.getItem('rk_boots')||'{}');}catch(e){}
+  t[name]=(t[name]||0)+1;try{localStorage.setItem('rk_boots',JSON.stringify(t));}catch(e){}
+  return t;
+}
+function showBoot(name){
+  const t=awardBoot(name);
+  const all=Object.keys(t).map(k=>k+': '+t[k]).join(' · ');
+  $('eBoot').innerHTML=BOOT_SVG+'<div class="plate">Złoty But – '+esc(name)+'</div><div class="sub" style="margin:4px 0 0;font-size:13px">Złote Buty: '+esc(all)+'</div>';
 }
 function esc(s){return s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 
