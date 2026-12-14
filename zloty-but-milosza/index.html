@@ -203,12 +203,41 @@ let AC=null,muted=false;
 function audioInit(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)();}catch(e){}}if(AC&&AC.state==='suspended')AC.resume();}
 function tone(f,t0,d,type,vol,to){if(!AC||muted)return;const t=AC.currentTime+t0,o=AC.createOscillator(),g=AC.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+d);g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol||.15,t+.02);g.gain.exponentialRampToValueAtTime(0.0001,t+d);o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+d+.05);}
 function noise(t0,d,vol,freq,swell){if(!AC||muted)return;const n=Math.floor(AC.sampleRate*d),b=AC.createBuffer(1,n,AC.sampleRate),a=b.getChannelData(0);for(let i=0;i<n;i++)a[i]=Math.random()*2-1;const s=AC.createBufferSource();s.buffer=b;const f=AC.createBiquadFilter();f.type=swell?'bandpass':'lowpass';f.frequency.value=freq;const g=AC.createGain(),t=AC.currentTime+t0;g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+(swell?d*.3:.01));g.gain.exponentialRampToValueAtTime(0.0001,t+d);s.connect(f);f.connect(g);g.connect(AC.destination);s.start(t);}
+function voices(n,f0,f1,t0,dur,vol,fm){
+  if(!AC||muted)return;
+  const t=AC.currentTime+t0,out=AC.createGain();
+  out.gain.setValueAtTime(0.0001,t);out.gain.exponentialRampToValueAtTime(vol,t+dur*.18);out.gain.setValueAtTime(vol,t+dur*.6);out.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  const fl=fm.map(([f,q,g])=>{const b=AC.createBiquadFilter();b.type='bandpass';b.frequency.value=f;b.Q.value=q;const gg=AC.createGain();gg.gain.value=g;b.connect(gg);gg.connect(out);return b;});
+  for(let i=0;i<n;i++){
+    const o=AC.createOscillator();o.type='sawtooth';
+    const base=f0*(.8+Math.random()*.5);
+    o.frequency.setValueAtTime(base,t);o.frequency.linearRampToValueAtTime(base*(f1/f0),t+dur);
+    const lfo=AC.createOscillator(),lg=AC.createGain();lfo.frequency.value=5+Math.random()*2;lg.gain.value=base*.015;lfo.connect(lg);lg.connect(o.frequency);lfo.start(t);lfo.stop(t+dur+.1);
+    fl.forEach(f=>o.connect(f));
+    o.start(t+Math.random()*.08);o.stop(t+dur+.1);
+  }
+  out.connect(AC.destination);
+}
 const sfx={
   kick(){noise(0,.09,.5,500);tone(140,0,.12,'sine',.3,60);},
-  goal(){[523,659,784,1047].forEach((f,i)=>tone(f,i*.11,.3,'triangle',.2));noise(0,1.8,.35,1400,true);},
+  goal(){[523,659,784,1047].forEach((f,i)=>tone(f,i*.11,.3,'triangle',.2));},
+  cheer(){
+    // okrzyk tłumu: chór głosów ("jaaa-oooo!"), szum trybun i oklaski
+    voices(12,200,300,0,1.5,.2,[[800,6,1],[1250,6,.7],[2600,8,.3]]);
+    voices(10,230,230,.35,2.2,.15,[[450,6,1],[800,6,.6]]);
+    noise(0,2.8,.4,1800,true);noise(.3,2.4,.25,900,true);
+    for(let i=0;i<34;i++)noise(.4+Math.random()*2.2,.05,.22,2300+Math.random()*1800,true);
+    tone(880,.05,.25,'triangle',.08);
+  },
+  boo(){
+    // buuu: niskie głosy przez filtr "u" i pomruk trybun
+    voices(12,175,130,0,1.7,.24,[[320,7,1],[820,6,.4]]);
+    voices(8,140,105,.3,1.5,.16,[[300,7,1],[760,6,.4]]);
+    noise(0,2,.22,500,true);tone(300,0,.5,'sawtooth',.05,120);
+  },
   save(){tone(220,0,.18,'square',.12,90);noise(0,.12,.4,700);},
   post(){tone(1500,0,.6,'triangle',.25);tone(2250,0,.4,'sine',.1);},
-  miss(){tone(420,0,.45,'sawtooth',.1,160);noise(0,.8,.12,900,true);},
+  miss(){tone(420,0,.45,'sawtooth',.1,160);},
   whistle(){tone(2600,0,.28,'sine',.12);tone(2700,.3,.25,'sine',.12);},
   win(){[523,659,784,659,784,1047].forEach((f,i)=>tone(f,i*.14,.28,'triangle',.2));noise(0,2.5,.35,1400,true);}
 };
@@ -395,7 +424,7 @@ function resolve(){
     else{ball.vx=rnd(-1.5,1.5);ball.vz=-rnd(4,7);ball.vy=-rnd(1,3);}
     sfx.post();shake=.25;
   }else if(ty>GH+.24||Math.abs(tx)>GW+.24){
-    out='miss';title=s.p>.9?'Za wysoko!':'Pudło!';color='#d9dde6';sfx.miss();cheer=0;
+    out='miss';title=s.p>.9?'Za wysoko!':'Pudło!';color='#d9dde6';if(!s.cpu)sfx.miss();cheer=s.cpu?1:0;
   }else{
     const dxk=(tx-keeper.x)/(s.cpu?1.55:1.2),dyk=(ty-keeper.y)/(s.cpu?1.05:.85);
     if(dxk*dxk+dyk*dyk<1){
@@ -425,8 +454,27 @@ function resolve(){
   }else{pl.streak=0;pl.res.push(0);}
   if(!s.cpu&&mode===3){lg.teamRes.push(out==='goal'?1:0);if(out==='goal')lg.team++;}
   resInfo={out,title,sub,color};
+  crowdFx((s.cpu?out!=='goal':out==='goal')?'cheer':'boo');
   state='result';resT=0;
   hud();
+}
+const bubbles=[];
+function crowdFx(kind){
+  const txt=kind==='cheer'?['HURRA!','GOOOL!','⚽','YEAH!','BRAWO!','🎉']:['BUUU!','OOOH...','BUU!','😠','BUUUU!'];
+  const sc=W<500?.75:1;
+  for(let i=0;i<16;i++)bubbles.push({t:-Math.random()*.5,x:rnd(.06,.94)*W,y:rnd(.3,.55)*H,txt:txt[Math.floor(Math.random()*txt.length)],sz:rnd(20,40)*sc,c:kind==='cheer'?'#ffd23f':'#d6dcff',life:rnd(1.5,2.3),ph:Math.random()*6,boo:kind==='boo'});
+  if(kind==='cheer'){cheer=1;sfx.cheer();}else sfx.boo();
+}
+function drawBubbles(){
+  for(const b of bubbles){
+    if(b.t<0)continue;
+    const a=Math.min(1,b.t*4)*Math.max(0,1-b.t/b.life);
+    ctx.save();ctx.globalAlpha=a;
+    const sc=b.boo?1+Math.sin(b.t*14+b.ph)*.06:1+Math.abs(Math.sin(b.t*8+b.ph))*.15;
+    ctx.translate(b.x+Math.sin(b.t*5+b.ph)*8,b.y-(b.boo?-b.t*25:b.t*55));ctx.rotate(Math.sin(b.t*6+b.ph)*.12);ctx.scale(sc,sc);
+    outlineText(b.txt,0,0,b.sz,b.c,'#2b2a33');
+    ctx.restore();
+  }
 }
 function confetti(){
   const cols=['#ff4d6d','#ffd23f','#3bd16f','#4cc9f0','#b66dff','#ff9f1c','#fff'];
@@ -645,6 +693,7 @@ function update(dt){
   }
   for(let i=parts.length-1;i>=0;i--){const p=parts[i];p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=260*dt;p.r+=p.vr*dt;p.vx*=.995;if(p.life<=0||p.y>H+20)parts.splice(i,1);}
   for(let i=floats.length-1;i>=0;i--){floats[i].t+=dt;if(floats[i].t>1.6)floats.splice(i,1);}
+  for(let i=bubbles.length-1;i>=0;i--){bubbles[i].t+=dt;if(bubbles[i].t>bubbles[i].life)bubbles.splice(i,1);}
 }
 
 /* ---------- Rysowanie ---------- */
@@ -983,7 +1032,7 @@ function draw(){
   if(ball.z>.3){drawBall();drawKeeper();}else{drawKeeper();drawBall();}
   drawFrame();drawCross();
   ctx.restore();
-  drawTurn();drawDefend();drawMeter();drawResult();drawParts();
+  drawTurn();drawDefend();drawMeter();drawBubbles();drawResult();drawParts();
 }
 
 let last=performance.now();
